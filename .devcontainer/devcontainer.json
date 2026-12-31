@@ -1,0 +1,57 @@
+// Reference: https://containers.dev/implementors/json_reference/
+{
+  "name": "Foundry",
+  "dockerComposeFile": "../compose.yaml",
+  "service": "app",
+  "workspaceFolder": "/workspaces/foundry",
+  "remoteUser": "dev",
+  "overrideCommand": false,
+  "shutdownAction": "stopCompose",
+
+  "forwardPorts": [3000],
+  "portsAttributes": {
+    "3000": {
+      "label": "Rails",
+      "onAutoForward": "notify"
+    }
+  },
+
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "Shopify.ruby-lsp",
+        "marcoroth.stimulus-lsp",
+        "bradlc.vscode-tailwindcss",
+        "docker.docker",
+        "redhat.vscode-yaml",
+        "eamodio.gitlens",
+        "DavidAnson.vscode-markdownlint",
+        "EditorConfig.EditorConfig"
+      ],
+      "settings": {
+        "files.encoding": "utf8",
+        "files.eol": "\n",
+        "files.insertFinalNewline": true,
+        "files.trimTrailingWhitespace": true,
+        "terminal.integrated.defaultProfile.linux": "bash",
+
+        // Ruby comes from the image, so no version manager is involved.
+        "rubyLsp.rubyVersionManager": {
+          "identifier": "none"
+        },
+        "[ruby]": {
+          "editor.defaultFormatter": "Shopify.ruby-lsp",
+          // Turn on once RuboCop is in the Gemfile.
+          "editor.formatOnSave": false,
+          "editor.insertSpaces": true,
+          "editor.semanticHighlighting.enabled": true,
+          "editor.tabSize": 2
+        },
+        "[markdown]": {
+          // Two trailing spaces are a line break in Markdown.
+          "files.trimTrailingWhitespace": false
+        }
+      }
+    }
+  }
+}

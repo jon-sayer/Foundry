@@ -1,0 +1,184 @@
+# Development environment
+
+Foundry is developed inside a Dev Container built with Docker Compose. The
+configuration lives in `.devcontainer/devcontainer.json`, `.devcontainer/Dockerfile`
+and `compose.yaml`.
+
+## Services
+
+| Service | Image | Purpose |
+| --- | --- | --- |
+| `app` | Built from `.devcontainer/Dockerfile` | Development shell and tools, as user `dev` (UID 1000) |
+| `db` | `postgres:17.12-trixie` | PostgreSQL, reachable from `app` at `db:5432` |
+
+`app` runs `sleep infinity`, so it stays up without a Rails application. The repository
+is mounted at `/workspaces/foundry`. No ports are published to the Mac.
+
+## Tool versions
+
+Recorded from the built image on 31 December 2026.
+
+| Tool | Version | How it is chosen |
+| --- | --- | --- |
+| Ruby | 3.4.13 | Pinned by the base image tag |
+| RubyGems / Bundler | 3.6.9 / 2.6.9 | Bundled with Ruby |
+| PostgreSQL server | 17.12 | Pinned by image tag |
+| OpenCode | 2.7.0 | Pinned by version and SHA-256 |
+| PostgreSQL client | 17.12 | Latest 17.x in Debian 13 at build time |
+| GitHub CLI | 2.108.0 | Latest in GitHub's apt repository at build time |
+| Git | 2.47.3 | Debian 13 at build time |
+
+Node.js is not installed. The planned Rails setup uses import maps and the standalone
+Tailwind CSS binary, neither of which needs it.
+
+Rails is not installed. The latest stable release when this was written was 8.1.4.1,
+which supports Ruby 3.2 and later.
+
+## Commands
+
+Inside the container:
+
+```bash
+psql                             # development database
+psql -l                          # list databases
+opencode                         # coding agent
+gh auth status                   # GitHub sign-in state
+```
+
+From a Mac terminal in the project directory:
+
+```bash
+docker compose ps                # status
+docker compose up -d             # start
+docker compose exec app bash     # shell
+docker compose logs -f db        # follow logs
+docker compose stop              # stop
+docker compose up -d --build     # rebuild and restart
+```
+
+Close the Cursor container window before running `docker compose up` from the Mac. It
+can recreate a container that Cursor started, which disconnects Cursor. No data is
+lost.
+
+## Persistent data
+
+Each checkout has its own named volumes, prefixed with the Compose project name.
+
+| Volume | Path in `app` or `db` | Contents |
+| --- | --- | --- |
+| `bundle` | `/usr/local/bundle` | Installed gems |
+| `cache` | `/home/dev/.cache` | Tool caches |
+| `bash-history` | `/home/dev/.local/state/bash` | Shell history |
+| `gh-config` | `/home/dev/.config/gh` | GitHub CLI sign-in |
+| `opencode-config` | `/home/dev/.config/opencode` | OpenCode user settings |
+| `opencode-data` | `/home/dev/.local/share/opencode` | OpenCode sign-ins and sessions |
+| `postgres-data` | `/var/lib/postgresql/data` | Databases |
+
+Anything else in the container's home directory is lost on rebuild.
+`docker compose down` keeps the volumes. `docker compose down --volumes` permanently
+deletes all of them.
+
+## PostgreSQL
+
+`PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` and `PGDATABASE` are set in `app`. Both
+`psql` and the `pg` gem read them.
+
+`DATABASE_URL` is deliberately not set. Rails applies it to whichever environment is
+running, so tests would run against the development database. The future
+`config/database.yml` should name each database explicitly.
+
+Only `foundry_development` is created at first start. The `foundry` user is a superuser
+in this development server, so Rails can create the test and Solid Queue databases.
+
+### Changing database credentials
+
+PostgreSQL reads the `POSTGRES_*` values only when its volume is first created. To
+change just the password later, change it in the database, put the same value in `.env`,
+then recreate the containers:
+
+```bash
+docker compose exec app psql -c '\password'
+docker compose up -d
+```
+
+To change the user or database name, either create them with SQL or start again with an
+empty volume, which **deletes all local databases**:
+
+```bash
+docker compose down
+docker volume rm foundry_postgres-data
+docker compose up -d
+```
+
+## OpenCode
+
+Sign in from inside the container:
+
+```bash
+opencode auth login     # choose a provider and follow the prompts
+opencode auth list
+opencode auth logout
+```
+
+You can also run `/connect` inside OpenCode. If a browser sign-in cannot return to the
+container, choose an API key or device-code method where the provider offers one.
+
+Credentials are saved in `~/.local/share/opencode/opencode.db`, in the `opencode-data`
+volume. They survive rebuilds and are not in the image or repository. They are not
+encrypted. Do not put provider keys in `.env`, `compose.yaml` or `.opencode/`.
+
+Do not use `opencode upgrade`: the binary belongs to the image. Change the version in
+the Dockerfile instead. Project agents belong in `.opencode/agents/`.
+
+## Git and GitHub
+
+When Cursor opens the container, it copies your Mac's `.gitconfig` and shares Git
+credentials by default. See [security.md](security.md#what-cursor-shares-with-the-container).
+
+Without Cursor, set an identity for this repository. It is stored in `.git/config`, so
+it survives rebuilds:
+
+```bash
+git config user.name "Your Name"
+git config user.email "you@example.com"
+```
+
+To use GitHub CLI in the container:
+
+```bash
+gh auth login
+gh auth setup-git       # repeat after a rebuild
+```
+
+## Several checkouts
+
+Compose names a project after its directory, so clones in differently named directories
+get separate containers, networks and volumes. If two share a directory name, set
+`COMPOSE_PROJECT_NAME` in one checkout's `.env`.
+
+Linked checkouts made with `git worktree` start normally, but Git does not work inside
+their containers: a worktree refers to the main repository by its path on the Mac, which
+is not mounted. Use Git from the Mac for those, or use a separate clone.
+
+## Upgrading versions
+
+- **Ruby or PostgreSQL patch release:** change the tag in the Dockerfile or
+  `compose.yaml`, then rebuild.
+- **Ruby 3.5 or later:** also remove the `foundry_bundle` volume, because compiled gems
+  are tied to the Ruby minor version.
+- **PostgreSQL 18 or later:** export the data first. A new major version cannot read
+  the old volume.
+- **OpenCode:** change the version and both checksums in the Dockerfile. The digests
+  are on the [releases page](https://github.com/anomalyco/opencode/releases).
+- **Debian packages and GitHub CLI:** run `docker compose build --pull --no-cache`.
+
+If the GitHub CLI keyring checksum fails, GitHub has probably rotated its key. Confirm
+the new value in the
+[official instructions](https://github.com/cli/cli/blob/trunk/docs/install_linux.md)
+before changing it.
+
+## Editor
+
+Extensions are listed in `devcontainer.json`. Formatting on save is off for Ruby until
+RuboCop is in the Gemfile. `Shopify.ruby-lsp` may install its own gem into the `bundle`
+volume the first time it starts.

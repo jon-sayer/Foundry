@@ -1,0 +1,65 @@
+# Foundry development environment. Development only: never use for production.
+#
+# There is deliberately no top-level `name` or `container_name`. Compose names the
+# project after its directory, so differently named checkouts run independently.
+# Set COMPOSE_PROJECT_NAME in .env if two checkouts share a directory name.
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: .devcontainer/Dockerfile
+    # Keeps the container up without a Rails application; processes run through exec.
+    command: ["sleep", "infinity"]
+    init: true
+    working_dir: /workspaces/foundry
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      # Read natively by psql and the pg gem. DATABASE_URL is avoided on purpose: Rails
+      # would apply it to every environment, pointing tests at the development database.
+      PGHOST: db
+      PGPORT: "5432"
+      PGUSER: ${POSTGRES_USER:-foundry}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-foundry_development_only}
+      PGDATABASE: ${POSTGRES_DB:-foundry_development}
+    volumes:
+      - .:/workspaces/foundry
+      - bundle:/usr/local/bundle
+      - cache:/home/dev/.cache
+      - bash-history:/home/dev/.local/state/bash
+      - gh-config:/home/dev/.config/gh
+      - opencode-config:/home/dev/.config/opencode
+      - opencode-data:/home/dev/.local/share/opencode
+    depends_on:
+      db:
+        condition: service_healthy
+    # Port 3000 is forwarded by the editor (see devcontainer.json), not published here,
+    # so several checkouts can run at once.
+
+  db:
+    image: postgres:17.12-trixie
+    environment:
+      # Development-only defaults. Override in .env before the first start.
+      POSTGRES_USER: ${POSTGRES_USER:-foundry}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-foundry_development_only}
+      POSTGRES_DB: ${POSTGRES_DB:-foundry_development}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      # Checks over TCP because the image's temporary first-run server is socket-only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    # Not published to the host; the app service reaches it at db:5432.
+
+volumes:
+  bundle:
+  cache:
+  bash-history:
+  gh-config:
+  opencode-config:
+  opencode-data:
+  postgres-data:

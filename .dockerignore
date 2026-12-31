@@ -1,0 +1,36 @@
+# The development image copies nothing from the build context. These rules keep
+# secrets and bulk out of the context for that image and any future one.
+
+# Version control and editor state
+.git
+.cursor
+.vscode
+.idea
+.DS_Store
+
+# Environment files and credentials
+.env*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+.netrc
+.npmrc
+.ssh
+.aws
+auth.json
+
+# Dependencies, logs, temporary files and coverage
+.bundle
+vendor/bundle
+node_modules
+log
+tmp
+storage
+coverage
+
+# Agent artifacts and workspaces
+.agent-artifacts
+.agent-workspaces
+.worktrees
