@@ -1,7 +1,8 @@
 # 0001: Restricted Compose worker for autonomous execution
 
 **Status:** Accepted
-**Date:** 2026-01-01 (FND-001; repository bootstrap 2026-12-31 per `e042a36`)
+**Date:** 2027-01-01
+**History:** repository bootstrap 2026-12-31 (`e042a36`)
 **Deciders:** Foundry engineering (FND-001)
 
 ## Context
@@ -83,8 +84,7 @@ controls (Compose file) from **verified** runtime behaviour (inspection and prob
 | SSH agent access | **Mandatory** | `SSH_AUTH_SOCK` unset; no agent socket mount |
 | PostgreSQL network isolation | **Mandatory** | TCP connect to `db:5432` and DB IP **fails** from worker; **succeeds** from `app` |
 | Host network access | **Mandatory** | Document probe results to representative host endpoints; failures are not assumed from DNS alone |
-| Worker API access | **Mandatory** | Worker reaches Rails worker API on `execution` network |
-| Unintended Rails surfaces | **Mandatory** | Worker cannot reach admin/DB ports (only allowed API paths) |
+| Controlled test endpoint connectivity | **Mandatory** (FND-007) | Worker reaches a **controlled test HTTP endpoint** on the `execution` network (stub server or health target—not the final Rails worker API) |
 | Outbound network restrictions | **Mandatory** | Egress probe matrix recorded; platform failure = failure; unverified mandatory = **not pass** |
 | CPU limits | **Mandatory** | Cgroup/cpu quota observable under load |
 | Memory limits | **Mandatory** | OOM or limit observable; `docker stats` matches config |
@@ -94,8 +94,20 @@ controls (Compose file) from **verified** runtime behaviour (inspection and prob
 | Temporary data disposal | **Mandatory** | No named volumes with workspace data post-run |
 
 Superficial checks alone (for example “DNS failed”) are **insufficient** for mandatory
-rows. FND-007 acceptance requires all **mandatory** rows pass on the target platform or
-the ticket is not complete.
+rows. **FND-007** acceptance requires all **FND-007** mandatory rows above pass on the
+target platform. **FND-008** separately verifies live Rails worker API connectivity,
+authentication, authorisation, and that unintended application surfaces remain
+inaccessible. Live execution requires **both** tickets complete; neither ticket’s
+acceptance depends on the other being implemented first.
+
+### Worker API verification (FND-008)
+
+| Control | Class | Verification |
+| --- | --- | --- |
+| Rails worker API connectivity | **Mandatory** | Worker reaches implemented claim/heartbeat/events/result routes on `execution` network |
+| Worker authentication and authorisation | **Mandatory** | Invalid or expired credentials rejected per architecture |
+| Unintended Rails surfaces | **Mandatory** | Worker cannot reach database, admin, or non-worker routes |
+| Restricted application surface | **Mandatory** | Only documented worker API paths succeed |
 
 ### Termination
 

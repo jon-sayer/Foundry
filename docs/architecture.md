@@ -40,12 +40,14 @@ See [decisions/](decisions/) for worker isolation and execution harness choices.
 
 ```mermaid
 flowchart TB
-  subgraph trusted [Trusted zone app container]
+  subgraph trusted_app [Trusted app container]
     rails[Rails monolith]
     sq[Solid Queue supervisor]
+  end
+  subgraph db_svc [PostgreSQL Compose service]
     pg[(PostgreSQL)]
   end
-  subgraph restricted [Restricted zone worker container]
+  subgraph restricted [Restricted worker container]
     sup[Worker supervisor]
     opencode[OpenCode subprocess]
     fix[Fixture workspace tmpfs]
@@ -66,8 +68,9 @@ flowchart TB
 
 | Zone | Who | Holds secrets | Network |
 | --- | --- | --- | --- |
-| Trusted `app` | People and Rails | Database credentials; dev OpenCode/gh volumes (humans only) | Default Compose network + DB |
-| Restricted `worker` | Supervisor + OpenCode | Claim input; execution token; approved provider credential mechanism only | `execution` network to `app`; egress per FND-007/FND-009 |
+| Trusted `app` | People and Rails | Database credentials; dev OpenCode/gh volumes (humans only) | Default Compose network to `db` |
+| `db` service | PostgreSQL | Database data at rest | Not attached to worker `execution` network |
+| Restricted `worker` | Supervisor + OpenCode | Claim input; execution token; FND-009 B model mechanism when approved | `execution` network to `app`; egress per FND-007/FND-009 |
 | Trusted host | Operator | Docker socket (not in `app`) | Starts workers |
 
 The dev container is **not** a sandbox. Autonomous code never runs there in Phase 0.
@@ -93,7 +96,13 @@ trusted authority for whether an execution succeeded.
 | Developer credentials (Git, SSH, gh, dev OpenCode volumes) | Outside autonomous workers | Never mounted on worker |
 | Claim credential | Rails issues; supervisor presents once | Single-use, short-lived; hashed at rest |
 | Execution credential | Rails issues at claim; **supervisor holds** | Scoped to one execution; bearer for worker API |
-| Provider credential | Approved mechanism only (FND-009 Checkpoint B) | Not assumed present; not required for fake runner; **no mandatory model gateway** in Phase 0 |
+| Provider credential | FND-009 Checkpoint B only | Dedicated **non-production** model access when explicitly approved; never production API keys on worker; no mandatory model gateway in Phase 0 |
+
+Autonomous workers must **never** receive application database credentials, developer
+credentials, developer SSH keys, production credentials or production API keys. This
+prohibition is **unconditional**. FND-009 Checkpoint B may authorise a dedicated
+non-production model access mechanism following explicit approval of its credential
+handling, network restrictions and spending controls.
 
 **Process environment:** the supervisor must start OpenCode with a **deliberately
 constructed child environment** (explicit allowlist of variables). Clearing or filtering
@@ -207,40 +216,71 @@ stateDiagram-v2
 `cancellation_requested_at` may be set while `running`; terminal transition still goes
 to `cancelled` when rules below apply.
 
-### Precedence (running → terminal)
+### Authentication
 
-When multiple conditions apply, Rails resolves in this order:
+Expired, invalid or revoked execution credentials are **always rejected**. There are
+**no exceptions** for terminal result replay.
 
-1. **Already terminal** — reject new conflicting mutations (except identical result replay).
-2. **Valid accepted result** — sets terminal status from payload (`succeeded` / `failed`) if authentication, payload, and replay rules pass.
-3. **Cancellation** — `pending` → `cancelled` immediately; while `running`, cooperative cancel via heartbeat; sweeper may transition to `cancelled` if policy defines no further valid result window.
-4. **Deadline** — `running` → `timed_out` when `now > deadline_at` and not terminal.
-5. **Lease expiry** — `running` → `lost` when `now > lease_expires_at` without acceptable heartbeat renewal and not terminal.
+### Replay window
 
-Late results after terminal, `timed_out`, or `lost` are **rejected** (conflict response).
+**Identical authenticated terminal-result replays** may be acknowledged without mutation
+until the **earlier of**:
 
-### Idempotency contract
+- execution credential expiry, or
+- five minutes after terminalisation.
 
-Implemented with PostgreSQL row locks / conditional updates (no distributed lock service).
+The credential must remain **valid** for result acknowledgement only during this period.
+After terminalisation it must **not** authorise further execution, heartbeats or state
+changes (only identical result acknowledgement while the replay window and valid
+credential both apply).
+
+### Concurrent result submissions
+
+Concurrent result submissions are **serialised** with database-level transactional
+mechanisms (row lock or equivalent). After serialisation:
+
+- identical valid submissions follow replay rules above;
+- conflicting submissions are rejected;
+- exactly one terminal outcome is committed;
+- no duplicate side effects occur.
+
+### Deadlines and leases (first-time results)
+
+A **first-time** result submission is **rejected** when authoritative server time is at
+or beyond the execution **deadline**, whether or not a reconciliation job has already
+transitioned the execution to `timed_out`.
+
+A first-time result is also **rejected** when the execution **lease** has expired.
+
+An identical acknowledgement replay of an **already committed** result is not a
+first-time submission.
+
+### Cancellation vs result
+
+Cancellation and successful result acceptance are **serialised** against the same
+execution state (same transactional boundary as results). If cancellation is durably
+accepted first, subsequent success **cannot** replace it. If success is durably
+committed first, subsequent cancellation **cannot** replace it. **No** undefined
+cancellation grace period applies.
+
+Sweepers may set `timed_out` or `lost` when deadline or lease rules apply; that does not
+override the first-time result rejection rules above.
+
+### Idempotency contract (summary)
+
+PostgreSQL transactional updates only (no distributed lock service).
 
 | Situation | Behaviour |
 | --- | --- |
-| **Atomic claim** | Single `UPDATE … WHERE status = 'pending' AND claim_token_valid` → `running`; issues execution token and lease |
-| **Repeated claim (same token, already `running`)** | Idempotent 200 with same execution token if claim already consumed by same worker identity (optional `worker_instance_id`); else 409 |
-| **Repeated claim (consumed, terminal)** | 409 Conflict |
-| **Duplicate event (same `sequence`, same body hash)** | 200 ack; no duplicate row |
-| **Conflicting event (same `sequence`, different body)** | 409 Conflict |
-| **Identical authenticated result replay** | 200 ack; no mutation; within **replay window** (below) |
+| **Atomic claim** | Single conditional `pending` → `running`; issues execution credential and lease |
+| **Repeated claim** | Per FND-008; 409 when token consumed and terminal |
+| **Duplicate event** (same `sequence`, same body hash) | 200 ack; no duplicate row |
+| **Conflicting event** | 409 Conflict |
+| **First-time valid result** | Commits terminal state if auth, deadline, lease, and cancellation rules pass |
+| **Identical result replay** | 200 ack; no mutation; valid credential + replay window |
 | **Conflicting terminal result** | 409 Conflict |
-| **Expired execution credential** | 401 except identical result replay still allowed within replay window after terminal |
-| **Expired lease** | Sweeper sets `lost`; heartbeats/results reject unless identical replay of already-stored terminal |
-| **Concurrent submissions** | First valid terminal write wins; others 409 |
-
-**Replay window:** ends at `execution_token_expires_at`, plus **five minutes** after the
-execution first becomes terminal (for retrying network delivery only). Identical replay
-requires matching terminal status, payload digest, and valid execution credential.
-Credential expiry defines the hard stop; the five-minute extension applies only after
-terminalization.
+| **Expired / invalid credential** | 401; including replay |
+| **Heartbeat / events / non-replay writes after terminal** | Rejected |
 
 ### Worker API surface
 
@@ -283,8 +323,9 @@ Untrusted artifacts (FND-012). Never `git apply` in `app` during Phase 0.
 
 ## Review findings and open questions
 
-Independent review (FND-001) **approved in principle**; documentation corrections
-REV-001–REV-011 addressed in this revision.
+The **principal architect approved the general architectural direction** in principle.
+The first **independent OpenCode review verdict was CHANGES_REQUIRED**; subsequent
+documentation revisions address those findings (including this corrective pass).
 
 Open questions (implementation):
 

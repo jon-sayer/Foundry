@@ -37,10 +37,12 @@ validation or FND-013 process cancellation tests.
 
 ## Worker and container tests
 
-Isolation verification runs from the **host** (FND-007). **Mandatory** controls in
-[0001-worker-isolation.md](decisions/0001-worker-isolation.md) must pass; an
-unverified mandatory control is a failure. Platform-specific egress results must be
-recorded as-is (pass or fail), not waived.
+**FND-007** isolation verification runs from the **host** (container, network, DB
+isolation, controlled test endpoint—**not** the Rails worker API). **FND-008** request
+specs verify worker API connectivity, authentication, and inaccessible unintended
+surfaces. Mandatory rows in
+[0001-worker-isolation.md](decisions/0001-worker-isolation.md) must pass per ticket;
+live execution requires both tickets complete.
 
 ## OpenCode feasibility (FND-009)
 

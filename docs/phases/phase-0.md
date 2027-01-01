@@ -39,7 +39,8 @@ See the table in this document and [phase-0-backlog.md](phase-0-backlog.md).
 | Worker cleanup | FND-007, FND-013 |
 | Usage where supported | FND-010, FND-011 |
 | Isolation verification | FND-007 |
-| Duplicate/stale result rejection | FND-004, FND-008 |
+| Identical authenticated result replay (within architecture replay window) | FND-004, FND-008 |
+| Conflicting duplicate / stale result rejection | FND-004, FND-008 |
 | Unknown cost not zero | FND-011 |
 
 ## Non-goals

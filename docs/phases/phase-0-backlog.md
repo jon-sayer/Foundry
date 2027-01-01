@@ -52,7 +52,6 @@ flowchart LR
   f004 --> f005
   f007 --> f009
   f005 --> f008
-  f007 --> f008
   f006 --> f010
   f008 --> f010
   f009 --> f010
@@ -116,7 +115,7 @@ flowchart LR
 - **Objective:** Task, Execution, ExecutionEvent; **authoritative lifecycle** from architecture; reconciliation job; shared **event/result ingestion contract** (domain interface).
 - **Dependencies:** FND-003
 - **Implementation scope:** Migrations, state machine service, idempotent prepare job, recurring reconciler for abandoned `pending`.
-- **Acceptance criteria:** All allowed/forbidden transitions per architecture; terminal immutability; contract defined for FND-005/FND-008.
+- **Acceptance criteria:** All allowed/forbidden transitions per architecture (authoritative lifecycle section); terminal immutability; domain contract for FND-005/FND-008 ingestion.
 - **Required tests:** Model and lifecycle service specs (including REV-002 cases at domain level).
 - **Out of scope:** HTTP worker transport; OpenCode mapping; real Git patches.
 - **Deferred (REV-009):** HTTP-specific duplicate/conflict edge cases—FND-008/FND-011.
@@ -144,24 +143,24 @@ flowchart LR
 
 ## FND-007 — Restricted worker container
 
-- **Objective:** `worker` service; **mandatory** isolation verification script (REV-003).
+- **Objective:** Worker container isolation; **no** Rails worker API required for acceptance.
 - **Dependencies:** FND-001
-- **Implementation scope:** Dockerfile.worker, networks, limits, host verification script recording configured vs runtime.
-- **Acceptance criteria:** All **mandatory** verification rows pass on target platform; failures block ticket completion.
-- **Required tests:** Host-run script (not only DNS superficial checks)
-- **Out of scope:** Worker API implementation
-- **Parallel development:** Yes (0B)
+- **Implementation scope:** Dockerfile.worker; effective mounts and privileges; resource limits; network separation; database isolation; host restrictions; connectivity to a **controlled test endpoint** on `execution` network; tmpfs and `--rm` disposal.
+- **Acceptance criteria:** All **FND-007** mandatory rows in ADR 0001 pass (runtime-verified); platform failure = failure.
+- **Required tests:** Host-run verification script
+- **Out of scope:** Rails worker API routes, worker authentication against Rails (FND-008)
+- **Parallel development:** Yes (0B); parallel with FND-008
 
 ## FND-008 — Worker API transport and lease enforcement
 
-- **Objective:** HTTP claim, heartbeat, events, result; authentication; lease sweeper.
-- **Dependencies:** FND-005, FND-007
-- **Implementation scope:** Controllers delegating to FND-004 domain; transport-layer idempotency.
-- **Acceptance criteria:** Implements architecture idempotency table for HTTP; leases → `lost`.
+- **Objective:** Rails worker API connectivity; authentication; authorisation; lease enforcement; surface restriction.
+- **Dependencies:** FND-005
+- **Implementation scope:** HTTP claim, heartbeat, events, result; delegates to FND-004 lifecycle; implements architecture idempotency (including serialised results, deadlines, replay, cancellation).
+- **Acceptance criteria:** FND-008 mandatory rows in ADR 0001; idempotency and precedence per `docs/architecture.md`; identical replay vs conflicting rejection tested separately.
 - **Required tests:** Request specs
 - **Out of scope:** OpenCode subprocess; NDJSON normalisation (FND-011).
-- **Deferred (REV-009):** Enrichment and provider-specific event quirks—FND-011.
-- **Parallel development:** After FND-005 contract exists
+- **Deferred (REV-009):** individual event payload limits; cumulative event size limits; cumulative event count limits; sensitive output handling; log redaction (transport/redaction split with FND-011).
+- **Parallel development:** Yes (0C); **not** blocked on FND-007 acceptance
 
 ## FND-009 — Headless OpenCode feasibility
 
@@ -193,7 +192,7 @@ flowchart LR
 - **Acceptance criteria:** Real OpenCode lines persist correctly; no zero-cost fabrication.
 - **Required tests:** Fixture files from FND-009 A/B
 - **Out of scope:** Patch generation (FND-012)
-- **Deferred (REV-009):** Transport auth details remain FND-008.
+- **Deferred (REV-009):** session retention and disposal; enrichment-side sensitive output handling (with FND-008 log redaction at transport).
 - **Parallel development:** Overlaps FND-010
 
 ## FND-012 — Real Git patch collection and validation
@@ -221,7 +220,7 @@ flowchart LR
 ## FND-014 — End-to-end validation
 
 - **Objective:** Documented E2E on fixture through OpenCode worker (Checkpoint B satisfied).
-- **Dependencies:** FND-010, FND-011, FND-012, FND-013
+- **Dependencies:** FND-007, FND-010, FND-011, FND-012, FND-013
 - **Implementation scope:** Runbook; optional tagged spec.
 - **Acceptance criteria:** Runbook executed; evidence stored.
 - **Required tests:** `:opencode_live` optional

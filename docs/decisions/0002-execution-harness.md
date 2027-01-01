@@ -1,7 +1,8 @@
 # 0002: Deterministic fake runner before OpenCode integration
 
 **Status:** Accepted
-**Date:** 2026-01-01 (FND-001; repository bootstrap 2026-12-31 per `e042a36`)
+**Date:** 2027-01-01
+**History:** repository bootstrap 2026-12-31 (`e042a36`)
 **Deciders:** Foundry engineering (FND-001)
 
 ## Context

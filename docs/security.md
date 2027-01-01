@@ -40,7 +40,8 @@ access while Cursor is attached. To reduce it, change these in Cursor's user set
 
 | Zone | Use | Agent code? |
 | --- | --- | --- |
-| `app` dev container | Human development, Rails, Solid Queue, PostgreSQL | No autonomous agents |
+| `app` dev container | Human development, Rails, Solid Queue | No autonomous agents |
+| `db` Compose service | PostgreSQL (reachable from `app`, not from worker) | No |
 | `worker` container | Disposable execution (OpenCode) | Yes—untrusted |
 | Host | Docker CLI, starting workers | Trusted operator |
 
@@ -68,9 +69,16 @@ Lifecycle, idempotency, and replay rules: **`docs/architecture.md`** (authoritat
 
 - **Claim credentials:** single-use, short-lived; supervisor presents once at claim.
 - **Execution credentials:** issued to supervisor at claim; scoped to one execution;
-  required for heartbeat, events, and result.
-- Workers must not receive `PGPASSWORD`, `DATABASE_URL`, developer tokens, or production
-  API keys unless an explicitly approved provider mechanism is documented in FND-009 B.
+  required for heartbeat, events, and result until terminalisation (see architecture
+  replay rules).
+
+Autonomous workers must never receive application database credentials, developer
+credentials, developer SSH keys, production credentials or production API keys. This
+prohibition is unconditional.
+
+FND-009 Checkpoint B may authorise a dedicated non-production model access mechanism
+following explicit approval of its credential handling, network restrictions and spending
+controls.
 
 ## Untrusted artifacts
 
@@ -80,18 +88,18 @@ Execution **patches**, **logs**, and **event payloads** are untrusted input:
 - Do not apply patches to the Foundry repository in Phase 0.
 - Escape when rendering in HTML; treat as data, not instructions.
 
-## Model provider authentication (unresolved)
+## Model provider authentication
 
-Phase 0 expects OpenCode on the worker with **OpenAI** as the initial provider. This is
-an **unresolved technical requirement**:
+Phase 0 targets OpenAI via OpenCode on the worker. Provider access is **unresolved**
+until FND-009 Checkpoint B. The unconditional worker credential prohibition above
+still applies; Checkpoint B is the only documented path to a **dedicated non-production
+model access mechanism** on the worker after explicit approval of credential handling,
+network restrictions and spending controls.
 
-- No provider credential is assumed to exist in the repository or images.
+- No provider credential is assumed in the repository or images.
 - **Do not** assume a ChatGPT subscription supports unattended production workloads.
 - **Do not** auto-select free models; unknown cost is stored as null, not zero.
-- Longer term, a **model gateway** may hold provider keys and enforce budgets; optional
-  for fake-runner development.
-
-Provider keys must not be placed in `compose.yaml`, `.env.example`, or Git.
+- A optional model gateway may be added later; it is not required in Phase 0.
 
 ## Host and developer credential hygiene
 
