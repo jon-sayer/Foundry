@@ -11,7 +11,7 @@ and `compose.yaml`.
 | `app` | Built from `.devcontainer/Dockerfile` | Development shell and tools, as user `dev` (UID 1000) |
 | `db` | `postgres:17.12-trixie` | PostgreSQL, reachable from `app` at `db:5432` |
 
-`app` runs `sleep infinity`, so it stays up without a Rails application. The repository
+`app` runs `sleep infinity`, so it stays up whether or not Rails is running. The repository
 is mounted at `/workspaces/foundry`. No ports are published to the Mac.
 
 ## Tool versions
@@ -28,11 +28,78 @@ Recorded from the built image on 31 December 2026.
 | GitHub CLI | 2.108.0 | Latest in GitHub's apt repository at build time |
 | Git | 2.47.3 | Debian 13 at build time |
 
-Node.js is not installed. The planned Rails setup uses import maps and the standalone
-Tailwind CSS binary, neither of which needs it.
+Node.js is not installed. Rails uses import maps and the standalone Tailwind CSS binary,
+neither of which needs it.
 
-Rails is not installed. The latest stable release when this was written was 8.1.4.1,
-which supports Ruby 3.2 and later.
+Rails 8.1.4.1 and all other gems are locked in `Gemfile.lock` and installed in the
+`bundle` volume, not in the image.
+
+## Rails application
+
+Run these inside the container, from `/workspaces/foundry`.
+
+| Task | Command |
+| --- | --- |
+| Install gems and prepare databases | `bin/setup --skip-server` |
+| Start Rails and the Tailwind watcher | `bin/dev` |
+| Start Rails only | `bin/rails server` |
+| Open a console | `bin/rails console` |
+| Install gems | `bundle install` |
+| Create or migrate the development and test databases | `bin/rails db:prepare` |
+| Build Tailwind CSS once | `bin/rails tailwindcss:build` |
+| List routes | `bin/rails routes` |
+| Check autoloading | `bin/rails zeitwerk:check` |
+| Check gems for known vulnerabilities | `bin/bundler-audit check --update` |
+| Scan the code for security problems | `bin/brakeman` |
+
+`bin/setup` can be run again at any time. It also clears `log/` and `tmp/`, and starts
+the application unless given `--skip-server`. `bin/setup --reset` **deletes and
+recreates the development and test databases**.
+
+There is no automated test suite or linter yet. Both arrive with FND-003.
+
+### Accessing the application
+
+`bin/dev` listens on port 3000 inside the container, and Cursor forwards it to
+<http://localhost:3000> on the Mac. `/` shows the Rails welcome page until a root route
+exists. `/up` returns 200 when the application has booted. To check from inside the
+container:
+
+```bash
+curl -i http://localhost:3000/up
+```
+
+To use another port, run `PORT=3001 bin/dev`.
+
+### Tailwind CSS
+
+The source file is `app/assets/tailwind/application.css`. The compiled file,
+`app/assets/builds/tailwind.css`, is ignored by Git, so a fresh checkout has no styles
+until `bin/dev` or `bin/rails tailwindcss:build` has run.
+
+`bin/dev` runs the processes in `Procfile.dev` with Foreman. The watcher uses
+`tailwindcss:watch[always]` because the plain watcher exits when there is no terminal,
+which would stop the whole of `bin/dev`.
+
+### Credentials
+
+`config/credentials.yml.enc` is encrypted and committed. It contains only a generated
+`secret_key_base`. Its key, `config/master.key`, is ignored by Git and exists only in the
+checkout where the application was generated. Development and test run without it. Share
+the key through a password manager, never through Git or chat.
+
+### Application troubleshooting
+
+| Problem | What to do |
+| --- | --- |
+| `Could not find … in locally installed gems` | Run `bundle install`. |
+| `Address already in use` on port 3000 | Stop the other server, or run `PORT=3001 bin/dev`. |
+| `A server is already running` | If no server is running, delete `tmp/pids/server.pid`. |
+| A page has no styles, or a new class has no effect | Use `bin/dev`, or run `bin/rails tailwindcss:build`. |
+| `database "foundry_test" does not exist` | Run `bin/rails db:prepare`. |
+| Cannot connect to PostgreSQL | Run `psql`. If that fails too, run `docker compose ps` on the Mac. |
+| `key not found: "FOUNDRY_DATABASE_…"` | `RAILS_ENV` is `production`. See [Production settings](#production-settings). |
+| Port 3000 does not open on the Mac | Check Cursor's **Ports** panel. |
 
 ## Commands
 
@@ -84,11 +151,32 @@ deletes all of them.
 `psql` and the `pg` gem read them.
 
 `DATABASE_URL` is deliberately not set. Rails applies it to whichever environment is
-running, so tests would run against the development database. The future
-`config/database.yml` should name each database explicitly.
+running, so tests would run against the development database. `config/database.yml` names
+each database explicitly instead:
+
+| Environment | Database | Connection settings |
+| --- | --- | --- |
+| Development | `foundry_development` | `PG*` variables from `compose.yaml` |
+| Test | `foundry_test` | `PG*` variables from `compose.yaml` |
+| Production | `foundry_production`, plus `_cache`, `_queue` and `_cable` | `FOUNDRY_DATABASE_*` variables |
 
 Only `foundry_development` is created at first start. The `foundry` user is a superuser
-in this development server, so Rails can create the test and Solid Queue databases.
+in this development server, so `bin/rails db:prepare` can create `foundry_test`.
+
+### Production settings
+
+There is no production deployment yet. When `RAILS_ENV` is `production`, Rails requires
+`FOUNDRY_DATABASE_HOST`, `FOUNDRY_DATABASE_PORT`, `FOUNDRY_DATABASE_USER` and
+`FOUNDRY_DATABASE_PASSWORD`, and stops if one is not set. This prevents the `pg` gem from
+falling back to the development `PG*` values.
+
+### Solid Queue, Solid Cache and Solid Cable
+
+Rails generated these with separate production databases, whose schemas are in
+`db/queue_schema.rb`, `db/cache_schema.rb` and `db/cable_schema.rb`. Nothing uses them in
+development or test: jobs run in the Rails process, the cache is in memory, and no
+`queue` database is configured. `bin/jobs` therefore does not work in development yet.
+FND-003 sets up Solid Queue.
 
 ### Changing database credentials
 
@@ -163,7 +251,7 @@ is not mounted. Use Git from the Mac for those, or use a separate clone.
 ## Upgrading versions
 
 - **Ruby or PostgreSQL patch release:** change the tag in the Dockerfile or
-  `compose.yaml`, then rebuild.
+  `compose.yaml`, then rebuild. For Ruby, change `.ruby-version` to match.
 - **Ruby 3.5 or later:** also remove the `foundry_bundle` volume, because compiled gems
   are tied to the Ruby minor version.
 - **PostgreSQL 18 or later:** export the data first. A new major version cannot read

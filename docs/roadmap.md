@@ -5,16 +5,17 @@ phase live in `docs/phases/`.
 
 ## Current position
 
-**Phase 0 (technical feasibility)** — architecture and backlog established (FND-001).
-Next implementation step: **FND-002 Rails foundation**.
+**Phase 0 (technical feasibility)** — architecture and backlog established (FND-001),
+Rails application foundation generated (FND-002). Next implementation step: **FND-003
+RSpec, RuboCop and Solid Queue**.
 
-Repository has a development environment and remote on GitHub; no Rails application yet.
+The Rails application has no product features yet.
 
 ## Phase overview
 
 | Phase | Goal | Status |
 | --- | --- | --- |
-| **0** | Prove orchestration, fake runner, isolated OpenCode worker, E2E on fixture | In progress (docs) |
+| **0** | Prove orchestration, fake runner, isolated OpenCode worker, E2E on fixture | In progress (foundation) |
 | **1** | Managed Forge workflows: tasks from real repo, review UX, basic GitHub integration | Planned |
 | **2** | Multiple executions, worker manager automation, stronger sandbox options | Planned |
 | **3** | Deploy pipelines, production hardening, cost controls | Planned |

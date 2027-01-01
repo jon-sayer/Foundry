@@ -84,7 +84,7 @@ flowchart LR
 
 ## FND-001 — Architecture and worker isolation
 
-- **Status:** in_progress
+- **Status:** completed
 - **Objective:** Phase 0 scope, architecture, ADRs, backlog; address independent review.
 - **Dependencies:** FND-000
 - **Implementation scope:** Documentation only.
@@ -95,6 +95,7 @@ flowchart LR
 
 ## FND-002 — Rails foundation
 
+- **Status:** in_review
 - **Objective:** Rails 8 + PostgreSQL; boots in dev container.
 - **Dependencies:** FND-001
 - **Implementation scope:** `rails new`, `database.yml`, minimal health route.

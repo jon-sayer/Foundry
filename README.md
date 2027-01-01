@@ -9,10 +9,11 @@ contribute to its own development.
 
 ## Status
 
-**Phase 0 in progress.** This repository has a development environment and documented
+**Phase 0 in progress.** This repository has a development environment, documented
 architecture for the first execution milestone (see
-[docs/phases/phase-0.md](docs/phases/phase-0.md)). There is no Rails application yet,
-and product capabilities above are not implemented.
+[docs/phases/phase-0.md](docs/phases/phase-0.md)) and a Rails application foundation.
+The application has no features yet: it serves the Rails welcome page and a health
+check. The product capabilities above are not implemented.
 
 ## Technology stack
 
@@ -22,12 +23,12 @@ and product capabilities above are not implemented.
 | Database | PostgreSQL 17 | Running through Compose |
 | Coding agent CLI | OpenCode 2 | In the dev container |
 | GitHub access | GitHub CLI | In the dev container |
-| Framework | Rails 8 | Planned |
-| Background jobs | Solid Queue | Planned |
-| Front end | Hotwire, Stimulus, Tailwind CSS | Planned |
-| Testing and linting | RSpec, RuboCop | Planned |
+| Framework | Rails 8.1 | Installed |
+| Front end | Hotwire (Turbo, Stimulus), import maps, Tailwind CSS | Installed |
+| Background jobs | Solid Queue | Gem installed, not set up (FND-003) |
+| Testing and linting | RSpec, RuboCop | Planned (FND-003) |
 
-Planned items will be managed by the Gemfile once the application exists.
+Gems are managed by the Gemfile.
 
 ## Local setup
 
@@ -58,6 +59,23 @@ docker compose up -d --build
 Project files, the database, installed gems, shell history and sign-ins survive a
 rebuild.
 
+## Start the application
+
+Inside the container, from `/workspaces/foundry`:
+
+```bash
+bin/setup --skip-server    # install gems and prepare the databases
+bin/dev                    # start Rails and the Tailwind watcher
+```
+
+Open <http://localhost:3000> on the Mac. Cursor forwards the port while it is attached
+to the container. The health check is at <http://localhost:3000/up>. Press `Ctrl+C` to
+stop.
+
+Without `--skip-server`, `bin/setup` also starts the application. See
+[docs/development.md](docs/development.md#rails-application) for the console, database
+and Tailwind commands.
+
 ## Run development commands
 
 In a Cursor terminal inside the container, run commands directly. From a Mac terminal
@@ -66,11 +84,12 @@ in this directory:
 ```bash
 docker compose up -d            # start
 docker compose exec app bash    # open a shell in the container
-docker compose exec app ruby --version
+docker compose exec app bin/rails about
 docker compose stop             # stop, keeping all data
 ```
 
-Rails will use port 3000, which Cursor forwards to the Mac.
+Port 3000 is forwarded by Cursor, not published by Compose, so the application is not
+reachable from the Mac when Cursor is not attached.
 
 ## Access PostgreSQL
 
@@ -113,6 +132,7 @@ repository or image. See [docs/development.md](docs/development.md#opencode).
 | Password rejected after editing `.env` | PostgreSQL keeps its original password. See [Changing database credentials](docs/development.md#changing-database-credentials). |
 | Build fails on a checksum | Do not bypass it. See [Upgrading versions](docs/development.md#upgrading-versions). |
 | Cursor does not connect | Run **Dev Containers: Show Dev Containers Log**. |
+| Rails does not start, or a page has no styles | See [Application troubleshooting](docs/development.md#application-troubleshooting). |
 | The image seems stale | Run `docker compose build --pull --no-cache`, then `docker compose up -d`. |
 
 `docker compose down` is safe. `docker compose down --volumes` **permanently deletes**
