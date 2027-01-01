@@ -98,7 +98,7 @@ the key through a password manager, never through Git or chat.
 | A page has no styles, or a new class has no effect | Use `bin/dev`, or run `bin/rails tailwindcss:build`. |
 | `database "foundry_test" does not exist` | Run `bin/rails db:prepare`. |
 | Cannot connect to PostgreSQL | Run `psql`. If that fails too, run `docker compose ps` on the Mac. |
-| `key not found: "FOUNDRY_DATABASE_…"` | `RAILS_ENV` is `production`. See [Production settings](#production-settings). |
+| `FOUNDRY_DATABASE_… must be set and not blank` | `RAILS_ENV` is `production`. See [Production settings](#production-settings). |
 | Port 3000 does not open on the Mac | Check Cursor's **Ports** panel. |
 
 ## Commands
@@ -167,8 +167,18 @@ in this development server, so `bin/rails db:prepare` can create `foundry_test`.
 
 There is no production deployment yet. When `RAILS_ENV` is `production`, Rails requires
 `FOUNDRY_DATABASE_HOST`, `FOUNDRY_DATABASE_PORT`, `FOUNDRY_DATABASE_USER` and
-`FOUNDRY_DATABASE_PASSWORD`, and stops if one is not set. This prevents the `pg` gem from
-falling back to the development `PG*` values.
+`FOUNDRY_DATABASE_PASSWORD`. It stops while loading `config/database.yml` if:
+
+- any of them is unset, empty or only whitespace, because the `pg` gem would otherwise
+  fall back to the development `PG*` values;
+- any of them contains a control character, such as a trailing newline;
+- the port is not a whole number from 1 to 65535, without leading zeros;
+- `DATABASE_URL`, or `PRIMARY_`, `CACHE_`, `QUEUE_` or `CABLE_DATABASE_URL`, is set,
+  because Rails would use it in place of these settings.
+
+Passwords need no quoting or escaping for YAML. Every production command that loads the
+application needs these settings. The URL check does not run in development or test, so do
+not set `DATABASE_URL` there either.
 
 ### Solid Queue, Solid Cache and Solid Cable
 
