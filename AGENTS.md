@@ -1,7 +1,7 @@
 # Foundry agent instructions
 
-Minimal guidance for coding agents. Detailed architecture and agent instructions will
-follow in later tasks.
+Minimal guidance for coding agents. See `docs/architecture.md` and `docs/phases/`
+for system design and Phase 0 scope.
 
 ## Purpose
 
@@ -11,9 +11,10 @@ first application it will manage is Forge.
 
 ## Current phase
 
-Preparing for Phase 0. Only the development environment and documentation outlines
-exist. Do not generate the Rails application or implement features unless a task asks
-for it, and do not describe planned functionality as if it exists.
+**Phase 0 (technical feasibility)** — architecture and backlog are documented in
+`docs/phases/phase-0.md` and `docs/decisions/`. The development environment exists;
+the Rails application does not. Do not generate Rails or implement features unless a
+task asks for it, and do not describe planned functionality as if it exists.
 
 ## Technology stack
 

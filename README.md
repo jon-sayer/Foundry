@@ -9,9 +9,10 @@ contribute to its own development.
 
 ## Status
 
-**Preparing for Phase 0.** This repository contains a development environment and
-documentation outlines. There is no Rails application yet, and none of the
-capabilities above are implemented.
+**Phase 0 in progress.** This repository has a development environment and documented
+architecture for the first execution milestone (see
+[docs/phases/phase-0.md](docs/phases/phase-0.md)). There is no Rails application yet,
+and product capabilities above are not implemented.
 
 ## Technology stack
 
@@ -121,6 +122,7 @@ this project's database, gems, shell history and sign-ins.
 
 - [Development environment](docs/development.md)
 - [Architecture](docs/architecture.md)
+- [Phase 0](docs/phases/phase-0.md)
 - [Roadmap](docs/roadmap.md)
 - [Security](docs/security.md)
 - [Testing](docs/testing.md)
