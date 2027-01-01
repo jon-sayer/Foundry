@@ -11,7 +11,7 @@
 # Environment files and credentials
 .env*
 !.env.example
-*.key
+**/*.key
 *.pem
 *.p12
 *.pfx

@@ -5,7 +5,8 @@ run code in isolation (fake runner, then OpenCode on a disposable worker), colle
 structured events and Git changes, and handle success, failure, cancellation, timeout,
 and cleanup.
 
-**Status:** Architecture and backlog defined (FND-001). Rails not generated yet.
+**Status:** Architecture and backlog defined (FND-001). Rails application foundation
+generated (FND-002); no execution features yet.
 
 ## Objectives
 
