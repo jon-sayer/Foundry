@@ -4,6 +4,9 @@ Tickets **FND-000** through **FND-015**. Responsibility boundaries reflect archi
 review REV-005. Execution lifecycle rules are **not** repeated here—see
 `docs/architecture.md` (authoritative).
 
+**FND-007** and **FND-008** have no circular acceptance dependency. Live execution
+(FND-014) requires both tickets complete.
+
 ## Recommended development stages
 
 Priorities, not strict serial gates. Fake-runner work (0C) can continue without live
