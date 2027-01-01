@@ -41,22 +41,22 @@ Run these inside the container, from `/workspaces/foundry`.
 | Task | Command |
 | --- | --- |
 | Install gems and prepare databases | `bin/setup --skip-server` |
-| Start Rails and the Tailwind watcher | `bin/dev` |
+| Start Rails, the Tailwind watcher and Solid Queue | `bin/dev` |
 | Start Rails only | `bin/rails server` |
+| Start Solid Queue only | `bin/jobs` |
 | Open a console | `bin/rails console` |
 | Install gems | `bundle install` |
-| Create or migrate the development and test databases | `bin/rails db:prepare` |
+| Create or migrate the development, queue and test databases | `bin/rails db:prepare` |
 | Build Tailwind CSS once | `bin/rails tailwindcss:build` |
 | List routes | `bin/rails routes` |
 | Check autoloading | `bin/rails zeitwerk:check` |
-| Check gems for known vulnerabilities | `bin/bundler-audit check --update` |
-| Scan the code for security problems | `bin/brakeman` |
+| Run every check | `bin/ci` |
 
 `bin/setup` can be run again at any time. It also clears `log/` and `tmp/`, and starts
 the application unless given `--skip-server`. `bin/setup --reset` **deletes and
-recreates the development and test databases**.
+recreates the development, queue and test databases**.
 
-There is no automated test suite or linter yet. Both arrive with FND-003.
+Tests, linting and security checks are described in [testing.md](testing.md#running-the-checks).
 
 ### Accessing the application
 
@@ -96,10 +96,26 @@ the key through a password manager, never through Git or chat.
 | `Address already in use` on port 3000 | Stop the other server, or run `PORT=3001 bin/dev`. |
 | `A server is already running` | If no server is running, delete `tmp/pids/server.pid`. |
 | A page has no styles, or a new class has no effect | Use `bin/dev`, or run `bin/rails tailwindcss:build`. |
-| `database "foundry_test" does not exist` | Run `bin/rails db:prepare`. |
+| `database "foundry_…" does not exist` | Run `bin/rails db:prepare`. |
+| `bin/dev` stops straight away | If `jobs` exited first, run `bin/rails db:prepare` to create the queue database. |
+| Jobs are enqueued but never run | Start `bin/dev` or `bin/jobs`. |
+| `cannot load such file -- …/rakefile` after switching branches | Docker's file sharing has a stale entry. See [Stale files](#stale-files-after-switching-branches). |
 | Cannot connect to PostgreSQL | Run `psql`. If that fails too, run `docker compose ps` on the Mac. |
 | `FOUNDRY_DATABASE_… must be set and not blank` | `RAILS_ENV` is `production`. See [Production settings](#production-settings). |
 | Port 3000 does not open on the Mac | Check Cursor's **Ports** panel. |
+
+### Stale files after switching branches
+
+The Mac's filesystem ignores case, and Docker's file sharing can keep an entry for a file
+that Git has replaced. Rake looks for `rakefile` first, so it can find the stale entry and
+fail. Recreate the file:
+
+```bash
+git status --short Rakefile    # continue only if this prints nothing
+rm Rakefile && sleep 1 && git checkout -- Rakefile
+```
+
+If that does not help, restart the container.
 
 ## Commands
 
@@ -156,12 +172,12 @@ each database explicitly instead:
 
 | Environment | Database | Connection settings |
 | --- | --- | --- |
-| Development | `foundry_development` | `PG*` variables from `compose.yaml` |
+| Development | `foundry_development` and `foundry_development_queue` | `PG*` variables from `compose.yaml` |
 | Test | `foundry_test` | `PG*` variables from `compose.yaml` |
 | Production | `foundry_production`, plus `_cache`, `_queue` and `_cable` | `FOUNDRY_DATABASE_*` variables |
 
 Only `foundry_development` is created at first start. The `foundry` user is a superuser
-in this development server, so `bin/rails db:prepare` can create `foundry_test`.
+in this development server, so `bin/rails db:prepare` can create the others.
 
 ### Production settings
 
@@ -179,14 +195,6 @@ There is no production deployment yet. When `RAILS_ENV` is `production`, Rails r
 Passwords need no quoting or escaping for YAML. Every production command that loads the
 application needs these settings. The URL check does not run in development or test, so do
 not set `DATABASE_URL` there either.
-
-### Solid Queue, Solid Cache and Solid Cable
-
-Rails generated these with separate production databases, whose schemas are in
-`db/queue_schema.rb`, `db/cache_schema.rb` and `db/cable_schema.rb`. Nothing uses them in
-development or test: jobs run in the Rails process, the cache is in memory, and no
-`queue` database is configured. `bin/jobs` therefore does not work in development yet.
-FND-003 sets up Solid Queue.
 
 ### Changing database credentials
 
@@ -207,6 +215,29 @@ docker compose down
 docker volume rm foundry_postgres-data
 docker compose up -d
 ```
+
+## Background jobs
+
+| Environment | Active Job adapter | Where jobs are stored |
+| --- | --- | --- |
+| Development | Solid Queue | `foundry_development_queue` |
+| Test | Active Job test adapter | Memory; jobs run only when a spec asks |
+| Production | Solid Queue | `foundry_production_queue` |
+
+`bin/jobs` starts the Solid Queue supervisor, which runs the workers set in
+`config/queue.yml`. `bin/dev` starts it for you. Do not also set `SOLID_QUEUE_IN_PUMA`, or
+a second supervisor runs inside Puma. Development workers do not reload code, so restart
+`bin/dev` after changing a job.
+
+`bin/rails db:prepare` creates the queue database from `db/queue_schema.rb`. To check that
+jobs really run, use `bin/rails queue:smoke_test`.
+
+Solid Queue workers are **not** the autonomous coding workers in
+[architecture.md](architecture.md). Solid Queue runs trusted Foundry code inside `app`,
+with database access. Coding workers will run agent code in separate restricted containers
+without it, and do not exist yet.
+
+Solid Cache and Solid Cable are used only in production. Development caches in memory.
 
 ## OpenCode
 
@@ -277,6 +308,6 @@ before changing it.
 
 ## Editor
 
-Extensions are listed in `devcontainer.json`. Formatting on save is off for Ruby until
-RuboCop is in the Gemfile. `Shopify.ruby-lsp` may install its own gem into the `bundle`
+Extensions are listed in `devcontainer.json`. Formatting on save is off for Ruby; run
+`bin/rubocop -a` instead. `Shopify.ruby-lsp` may install its own gem into the `bundle`
 volume the first time it starts.

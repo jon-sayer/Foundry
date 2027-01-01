@@ -11,9 +11,10 @@ contribute to its own development.
 
 **Phase 0 in progress.** This repository has a development environment, documented
 architecture for the first execution milestone (see
-[docs/phases/phase-0.md](docs/phases/phase-0.md)) and a Rails application foundation.
-The application has no features yet: it serves the Rails welcome page and a health
-check. The product capabilities above are not implemented.
+[docs/phases/phase-0.md](docs/phases/phase-0.md)) and a Rails application foundation
+with tests, CI and background jobs. The application has no features yet: it serves the
+Rails welcome page and a health check. The product capabilities above are not
+implemented.
 
 ## Technology stack
 
@@ -25,8 +26,10 @@ check. The product capabilities above are not implemented.
 | GitHub access | GitHub CLI | In the dev container |
 | Framework | Rails 8.1 | Installed |
 | Front end | Hotwire (Turbo, Stimulus), import maps, Tailwind CSS | Installed |
-| Background jobs | Solid Queue | Gem installed, not set up (FND-003) |
-| Testing and linting | RSpec, RuboCop | Planned (FND-003) |
+| Background jobs | Solid Queue | Installed; no application jobs yet |
+| Testing and linting | RSpec, RuboCop | Installed |
+| Security checks | Brakeman, Bundler Audit | Installed |
+| CI | GitHub Actions | Runs on pull requests and `main` |
 
 Gems are managed by the Gemfile.
 
@@ -65,7 +68,7 @@ Inside the container, from `/workspaces/foundry`:
 
 ```bash
 bin/setup --skip-server    # install gems and prepare the databases
-bin/dev                    # start Rails and the Tailwind watcher
+bin/dev                    # start Rails, the Tailwind watcher and Solid Queue
 ```
 
 Open <http://localhost:3000> on the Mac. Cursor forwards the port while it is attached
@@ -75,6 +78,15 @@ stop.
 Without `--skip-server`, `bin/setup` also starts the application. See
 [docs/development.md](docs/development.md#rails-application) for the console, database
 and Tailwind commands.
+
+## Run the checks
+
+```bash
+bin/ci                     # everything CI checks
+bundle exec rspec          # tests only
+```
+
+See [docs/testing.md](docs/testing.md#running-the-checks) for the individual commands.
 
 ## Run development commands
 

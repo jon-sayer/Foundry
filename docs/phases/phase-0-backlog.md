@@ -95,7 +95,7 @@ flowchart LR
 
 ## FND-002 — Rails foundation
 
-- **Status:** in_review
+- **Status:** completed
 - **Objective:** Rails 8 + PostgreSQL; boots in dev container.
 - **Dependencies:** FND-001
 - **Implementation scope:** `rails new`, `database.yml`, minimal health route.
@@ -106,6 +106,7 @@ flowchart LR
 
 ## FND-003 — RSpec, RuboCop and Solid Queue
 
+- **Status:** in_review
 - **Objective:** Test/lint toolchain; Solid Queue; minimal CI.
 - **Dependencies:** FND-002
 - **Implementation scope:** Gems, `bin/jobs` or Puma plugin, GitHub Actions skeleton.

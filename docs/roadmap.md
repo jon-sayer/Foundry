@@ -6,8 +6,8 @@ phase live in `docs/phases/`.
 ## Current position
 
 **Phase 0 (technical feasibility)** — architecture and backlog established (FND-001),
-Rails application foundation generated (FND-002). Next implementation step: **FND-003
-RSpec, RuboCop and Solid Queue**.
+Rails application foundation (FND-002), tests, CI and background jobs (FND-003). Next:
+**FND-004 execution persistence**, with FND-006 and FND-007 able to run in parallel.
 
 The Rails application has no product features yet.
 
