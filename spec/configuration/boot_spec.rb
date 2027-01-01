@@ -44,9 +44,27 @@ RSpec.describe "Application boot", type: :configuration do
     expect(output).to include("FOUNDRY_DATABASE_PASSWORD must be set and not blank")
   end
 
-  it "does not run specs against a database other than foundry_test" do
+  # The server does not exist, so nothing could be changed if the command were to continue.
+  %w[development test].each do |environment|
+    it "does not prepare #{environment} databases chosen by DATABASE_URL" do
+      output, status = run("bin/rails", "db:prepare",
+        RAILS_ENV: environment, DATABASE_URL: "postgresql://db.invalid/foundry_#{environment}")
+
+      expect(status).not_to be_success
+      expect(output).to include("DATABASE_URL is not supported")
+    end
+  end
+
+  it "does not run specs against foundry_test on a server chosen by DATABASE_URL" do
     output, status = run("bundle", "exec", "rspec", "--dry-run", "spec/requests",
-      RAILS_ENV: "test", DATABASE_URL: "postgresql://db.invalid/foundry_development")
+      RAILS_ENV: "test", DATABASE_URL: "postgresql://db.invalid/foundry_test")
+
+    expect(status).not_to be_success
+    expect(output).to include("DATABASE_URL is not supported")
+  end
+
+  it "does not run specs in another environment" do
+    output, status = run("bundle", "exec", "rspec", "--dry-run", "spec/requests", RAILS_ENV: "development")
 
     expect(status).not_to be_success
     expect(output).to include("Specs run only in the test environment, against foundry_test")

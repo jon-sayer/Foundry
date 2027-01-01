@@ -3,10 +3,10 @@ ENV["RAILS_ENV"] ||= "test"
 require_relative "../config/environment"
 
 # Schema maintenance below can wipe a database. Stop first unless it is the test one, for
-# example because DATABASE_URL or RAILS_ENV points somewhere else.
+# example because RAILS_ENV is development. config/database.yml refuses DATABASE_URL.
 databases = ActiveRecord::Base.configurations.configs_for(env_name: Rails.env).map(&:database)
 unless Rails.env.test? && databases == [ "foundry_test" ]
-  abort "Specs run only in the test environment, against foundry_test. Check RAILS_ENV and DATABASE_URL."
+  abort "Specs run only in the test environment, against foundry_test. Check RAILS_ENV."
 end
 
 require "rspec/rails"

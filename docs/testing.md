@@ -32,11 +32,12 @@ both files together.
 ## Test databases
 
 Specs run only against `foundry_test`. `spec/rails_helper.rb` stops before touching any
-database if `RAILS_ENV` or `DATABASE_URL` points elsewhere. Each example runs in a
-transaction that is rolled back.
+database if `RAILS_ENV` is not `test`, and `config/database.yml` refuses `DATABASE_URL`
+and its variants. Each example runs in a transaction that is rolled back.
 
-`spec/configuration/` checks the production database settings, including the regression
-tests for REV-002-001. They use synthetic values and never connect.
+`spec/configuration/` checks the database settings, including the regression tests for
+REV-002-001 (production fallbacks) and REV-003-001 (URL overrides). They use synthetic
+values and never connect to another server.
 
 ## Real and simulated background jobs
 

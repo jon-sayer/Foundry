@@ -101,6 +101,7 @@ the key through a password manager, never through Git or chat.
 | Jobs are enqueued but never run | Start `bin/dev` or `bin/jobs`. |
 | `cannot load such file -- …/rakefile` after switching branches | Docker's file sharing has a stale entry. See [Stale files](#stale-files-after-switching-branches). |
 | Cannot connect to PostgreSQL | Run `psql`. If that fails too, run `docker compose ps` on the Mac. |
+| `…DATABASE_URL is not supported` | Unset that variable. See [PostgreSQL](#postgresql). |
 | `FOUNDRY_DATABASE_… must be set and not blank` | `RAILS_ENV` is `production`. See [Production settings](#production-settings). |
 | Port 3000 does not open on the Mac | Check Cursor's **Ports** panel. |
 
@@ -166,9 +167,10 @@ deletes all of them.
 `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` and `PGDATABASE` are set in `app`. Both
 `psql` and the `pg` gem read them.
 
-`DATABASE_URL` is deliberately not set. Rails applies it to whichever environment is
-running, so tests would run against the development database. `config/database.yml` names
-each database explicitly instead:
+`config/database.yml` names each database explicitly. In every environment it refuses to
+load if `DATABASE_URL`, or `PRIMARY_`, `CACHE_`, `QUEUE_` or `CABLE_DATABASE_URL`, is set,
+even to an empty value. Rails would use the URL in place of these settings, so tests or
+`bin/rails db:prepare` could change the wrong database.
 
 | Environment | Database | Connection settings |
 | --- | --- | --- |
@@ -188,13 +190,10 @@ There is no production deployment yet. When `RAILS_ENV` is `production`, Rails r
 - any of them is unset, empty or only whitespace, because the `pg` gem would otherwise
   fall back to the development `PG*` values;
 - any of them contains a control character, such as a trailing newline;
-- the port is not a whole number from 1 to 65535, without leading zeros;
-- `DATABASE_URL`, or `PRIMARY_`, `CACHE_`, `QUEUE_` or `CABLE_DATABASE_URL`, is set,
-  because Rails would use it in place of these settings.
+- the port is not a whole number from 1 to 65535, without leading zeros.
 
 Passwords need no quoting or escaping for YAML. Every production command that loads the
-application needs these settings. The URL check does not run in development or test, so do
-not set `DATABASE_URL` there either.
+application needs these settings.
 
 ### Changing database credentials
 
