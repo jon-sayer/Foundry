@@ -1,0 +1,125 @@
+# 0001: Restricted Compose worker for autonomous execution
+
+**Status:** Accepted
+**Date:** 2026-01-01 (FND-001; repository bootstrap 2026-12-31 per `e042a36`)
+**Deciders:** Foundry engineering (FND-001)
+
+## Context
+
+Foundry will run coding agents that can execute shell commands, read and modify files,
+and call external model APIs. The development container (`app`) is a trusted environment
+for people: it mounts the repository, shares developer Git and SSH credentials when
+Cursor is attached, holds database superuser access, and stores OpenCode and GitHub
+sign-ins in persistent volumes.
+
+The FND-000 audit confirmed that `app` has no Docker socket, is not privileged, and
+cannot provision nested sandboxes (`unshare -Ur` fails). Autonomous workers must not
+run inside `app`.
+
+Phase 0 must demonstrate disposable worker execution against fixture repositories while
+keeping deterministic orchestration in Rails. We need a decision that is implementable
+with Docker Compose without giving the Rails process Docker daemon access.
+
+## Decision
+
+Use a **separate restricted `worker` Compose service** for autonomous task execution.
+Each execution runs in a **new disposable container** started manually from the trusted
+host, for example:
+
+```bash
+docker compose run --rm --no-deps worker …
+```
+
+The Rails application **never** invokes the Docker API or CLI. A trusted operator (or a
+future trusted worker manager on the host) provisions and destroys worker containers.
+
+Workers communicate with Rails only over a **dedicated internal network** (`execution`)
+that connects `app` and `worker`. The `db` service is **not** attached to that network.
+Workers receive **short-lived execution credentials** issued by Rails at claim time, not
+application database passwords or developer authentication volumes.
+
+Phase 0 uses **trusted disposable fixture repositories** copied into worker tmpfs.
+Host repository bind mounts and production credentials are forbidden on the worker.
+
+## Alternatives considered
+
+| Alternative | Why not chosen for Phase 0 |
+| --- | --- |
+| Run OpenCode inside `app` | Shares DB credentials, developer sign-ins, repo mount, and SSH agent with agent code. Fails the trust boundary. |
+| Mount Docker socket into `app` or worker | Lets holder create arbitrary containers, often equivalent to host control. Prohibited by `AGENTS.md` and `docs/security.md`. |
+| Docker-in-Docker / privileged worker | Requires privileged mode or nested daemon; conflicts with security expectations. |
+| Socket proxy (limited Docker API) | High risk if misconfigured; premature before execution loop exists. |
+| Host-only process sandbox | `unshare` unavailable in `app`; poor network isolation without extra design. |
+| Remote sandbox / VM per job | Deferred until API contract is proven. |
+| Worker as profile in `app` only | Does not separate credentials and mounts without equivalent restrictions. |
+
+## Consequences
+
+### Positive
+
+- Clear trust boundary between orchestration and execution.
+- Rails development without Docker CLI in `app`.
+- Natural disposability via `compose run --rm`.
+
+### Negative
+
+- Manual provisioning in Phase 0.
+- Rails cannot kill hung workers alone.
+- Egress control needs more than `internal` networks alone.
+
+## Worker isolation verification (REV-003)
+
+Design targets for **FND-007**—not current `compose.yaml`. Distinguish **configured**
+controls (Compose file) from **verified** runtime behaviour (inspection and probes).
+
+| Control | Class | Verification (runtime; not config-only) |
+| --- | --- | --- |
+| Effective container mounts | **Mandatory** | `docker inspect` mount list; assert no repo, socket, dev volumes, no `PG*` secrets paths |
+| Runtime privileges | **Mandatory** | `Privileged=false`, `CapDrop=ALL` or equivalent; effective caps via inspect |
+| Effective user and capabilities | **Mandatory** | `docker exec` `id`; not UID 0; caps match policy |
+| Read-only root filesystem | **Mandatory** | Write probe to `/etc` fails; `docker inspect .HostConfig.ReadonlyRootfs` true |
+| Temporary writable storage | **Mandatory** | Workspace on tmpfs; `findmnt`; gone after `--rm` |
+| Developer credentials absent | **Mandatory** | No gh/opencode volumes; env scan for tokens; no host `.gitconfig` bind |
+| SSH agent access | **Mandatory** | `SSH_AUTH_SOCK` unset; no agent socket mount |
+| PostgreSQL network isolation | **Mandatory** | TCP connect to `db:5432` and DB IP **fails** from worker; **succeeds** from `app` |
+| Host network access | **Mandatory** | Document probe results to representative host endpoints; failures are not assumed from DNS alone |
+| Worker API access | **Mandatory** | Worker reaches Rails worker API on `execution` network |
+| Unintended Rails surfaces | **Mandatory** | Worker cannot reach admin/DB ports (only allowed API paths) |
+| Outbound network restrictions | **Mandatory** | Egress probe matrix recorded; platform failure = failure; unverified mandatory = **not pass** |
+| CPU limits | **Mandatory** | Cgroup/cpu quota observable under load |
+| Memory limits | **Mandatory** | OOM or limit observable; `docker stats` matches config |
+| Process limits | **Mandatory** | `pids_limit` enforced under fork bomb test (bounded) |
+| Workspace size limits | **Informational** | tmpfs size documented; enforce in FND-012 if needed |
+| Container destruction | **Mandatory** | After exit, container absent with `--rm`; abnormal exit tested |
+| Temporary data disposal | **Mandatory** | No named volumes with workspace data post-run |
+
+Superficial checks alone (for example “DNS failed”) are **insufficient** for mandatory
+rows. FND-007 acceptance requires all **mandatory** rows pass on the target platform or
+the ticket is not complete.
+
+### Termination
+
+Supervisor sends `TERM`/`KILL` to runner on cancel or deadline; entrypoint enforces max runtime; Rails updates state only.
+
+### Data left after worker exits
+
+Ephemeral: tmpfs. Retained: Rails records, patches, images, provider-side logs.
+
+## Limitations
+
+1. **`internal` networks** do not guarantee full outbound restriction on all Docker hosts.
+2. **Ordinary containers** are insufficient for hostile code; fixtures are trusted in Phase 0.
+3. **Manual** worker start until a host worker manager exists.
+
+## Future migration path
+
+Host worker manager, then optional VM or sandbox backends, then a model gateway holding provider keys.
+
+## Related decisions
+
+- [0002-execution-harness.md](0002-execution-harness.md)
+
+## References
+
+- `docs/architecture.md`
+- `docs/security.md`
