@@ -19,8 +19,8 @@ task asks for it, and do not describe planned functionality as if it exists.
 ## Technology stack
 
 - Available now: Ruby 3.4, Rails 8.1, Hotwire (Turbo, Stimulus), import maps, Tailwind
-  CSS, PostgreSQL 17, GitHub CLI, OpenCode 2, Docker Compose.
-- Planned: Solid Queue (gem installed, not set up), RSpec, RuboCop.
+  CSS, Solid Queue, RSpec, RuboCop, PostgreSQL 17, GitHub CLI, OpenCode 2, Docker
+  Compose.
 - Do not add Redis, Sidekiq, Kubernetes, Python services or other infrastructure
   without an agreed decision in `docs/decisions/`.
 
@@ -31,8 +31,10 @@ Run inside the dev container, from `/workspaces/foundry`:
 ```bash
 psql                        # development database
 bin/setup --skip-server     # install gems, prepare databases
-bin/dev                     # start Rails and the Tailwind watcher
-bin/rails zeitwerk:check    # check autoloading
+bin/dev                     # start Rails, the Tailwind watcher and Solid Queue
+bin/ci                      # run every check; do this before opening a pull request
+bundle exec rspec           # tests; add a path to run one file
+bin/rubocop                 # lint
 ```
 
 Run on the host:
@@ -43,7 +45,7 @@ docker compose exec app bash
 docker compose ps
 ```
 
-There are no test or lint commands yet. Add them here when they exist.
+See `docs/testing.md` for what each check covers.
 
 ## Engineering conventions
 

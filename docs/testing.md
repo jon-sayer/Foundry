@@ -1,12 +1,54 @@
 # Testing
 
-Foundry uses **RSpec** for automated tests and **RuboCop** for style (from FND-003).
-This document describes the Phase 0 testing strategy, including fake execution and
+Foundry uses **RSpec** for automated tests and **RuboCop** for style. This document covers
+the checks that exist now, then the Phase 0 testing strategy, including fake execution and
 worker integration.
 
-The development database user can create the separate test database Rails will need.
-Use explicit `database.yml` entries per environment—not `DATABASE_URL` alone—so tests
-never hit the development database (see `docs/development.md`).
+## Running the checks
+
+Run these inside the dev container. `bin/setup --skip-server` prepares everything they
+need.
+
+| Check | Command |
+| --- | --- |
+| Everything below | `bin/ci` |
+| All specs | `bundle exec rspec` |
+| One file, or one example | `bundle exec rspec spec/requests/health_check_spec.rb:4` |
+| Repeat a random order | `bundle exec rspec --seed 1234` |
+| Ruby style | `bin/rubocop` (`-a` fixes safe offences) |
+| Code security | `bin/brakeman` |
+| Gem vulnerabilities | `bin/bundler-audit check --update` |
+| Autoloading | `bin/rails zeitwerk:check` |
+| Tailwind CSS build | `bin/rails tailwindcss:build` |
+| Real background job | `bin/rails queue:smoke_test` |
+
+`bin/ci` runs the steps in `config/ci.rb`. It starts with `bin/setup`, which clears `log/`
+and `tmp/`. GitHub Actions runs the same checks from `.github/workflows/ci.yml` on pull
+requests to `main` and pushes to `main`, with its own PostgreSQL and no secrets. Change
+both files together.
+
+`bin/brakeman` also fails when a newer Brakeman exists. Run `bundle update brakeman`.
+
+## Test databases
+
+Specs run only against `foundry_test`. `spec/rails_helper.rb` stops before touching any
+database if `RAILS_ENV` is not `test`, and `config/database.yml` refuses `DATABASE_URL`
+and its variants. Each example runs in a transaction that is rolled back.
+
+`spec/configuration/` checks the database settings, including the regression tests for
+REV-002-001 (production fallbacks) and REV-003-001 (URL overrides). They use synthetic
+values and never connect to another server.
+
+## Real and simulated background jobs
+
+| Check | Queue |
+| --- | --- |
+| `bundle exec rspec` | Active Job test adapter. Nothing reaches Solid Queue. |
+| `bin/rails queue:smoke_test` | Solid Queue, in `foundry_development_queue`, with a separate worker process |
+
+The smoke test enqueues one job on its own queue, reads it back from the database, starts
+`bin/jobs`, and waits up to 30 seconds for the job to finish in the other process. It then
+removes the job and stops the worker. It refuses to run outside development.
 
 ## Test layers
 
@@ -14,7 +56,7 @@ never hit the development database (see `docs/development.md`).
 | --- | --- | --- |
 | Unit | Models, services, state machine, ingestion | `app` container, test DB |
 | Request | Worker API claim/heartbeat/events/result | `app` container |
-| Job | Solid Queue jobs (fake runner, sweepers) | `app` container; inline adapter in test |
+| Job | Solid Queue jobs (fake runner, sweepers) | `app` container; Active Job test adapter |
 | Contract | Fake runner scenarios (decision 0002) | `app` container |
 | Worker isolation | Network/FS/env checks | **Host** Mac terminal (FND-007 script) |
 | OpenCode headless | NDJSON, cancellation | Worker image; **opt-in** only (FND-009) |

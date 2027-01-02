@@ -1,0 +1,93 @@
+# Keep the checks in step with config/ci.rb, which bin/ci runs locally.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  quality:
+    name: Lint and security
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
+        with:
+          bundler-cache: true
+
+      - name: RuboCop
+        run: bin/rubocop
+
+      - name: Brakeman
+        run: bin/brakeman --quiet --no-pager --exit-on-warn --exit-on-error
+
+      - name: Bundler Audit
+        run: bin/bundler-audit check --update
+
+  test:
+    name: Build and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17.12-trixie
+        env:
+          POSTGRES_USER: foundry
+          POSTGRES_PASSWORD: foundry_ci_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U foundry"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Disposable database in this job's own service container.
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: foundry
+      PGPASSWORD: foundry_ci_only
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # ruby-vips loads libvips when the application boots.
+      - name: Install libvips
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libvips
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
+        with:
+          bundler-cache: true
+
+      - name: Prepare databases
+        run: bin/rails db:prepare
+
+      - name: Check autoloading
+        run: bin/rails zeitwerk:check
+
+      - name: Build Tailwind CSS
+        run: bin/rails tailwindcss:build
+
+      - name: RSpec
+        run: bundle exec rspec
+
+      - name: Run a real Solid Queue job
+        run: bin/rails queue:smoke_test
