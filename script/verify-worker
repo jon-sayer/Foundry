@@ -1,0 +1,25 @@
+#!/usr/bin/env ruby
+# Verifies worker isolation from the trusted host. See docs/worker.md.
+require "optparse"
+require_relative "worker_verification/runner"
+
+options = {}
+parser = OptionParser.new do |o|
+  o.banner = "Usage: script/verify-worker [--stress] [--external-target HOST:PORT]"
+  o.on("--stress", "Also run bounded CPU, memory, process and storage exhaustion tests") { options[:stress] = true }
+  o.on("--external-target HOST:PORT", "Authorise a live egress probe to this external host name") do |target|
+    raise OptionParser::InvalidArgument, target unless target =~ /\A[a-zA-Z0-9.-]*[a-zA-Z][a-zA-Z0-9.-]*:\d{1,5}\z/
+    options[:external] = target
+  end
+end
+begin
+  parser.parse!
+  raise OptionParser::InvalidArgument, ARGV.join(" ") unless ARGV.empty?
+rescue OptionParser::ParseError => e
+  warn e.message
+  warn parser.banner
+  exit 64
+end
+
+trap("TERM") { raise Interrupt }
+exit WorkerVerification::Runner.new(File.expand_path("..", __dir__), **options).call

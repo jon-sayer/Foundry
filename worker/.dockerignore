@@ -1,0 +1,6 @@
+# Only the worker's own code enters the build context.
+*
+!common.rb
+!entrypoint.rb
+!probe.rb
+!stub.rb

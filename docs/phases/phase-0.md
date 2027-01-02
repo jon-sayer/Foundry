@@ -6,7 +6,8 @@ structured events and Git changes, and handle success, failure, cancellation, ti
 and cleanup.
 
 **Status:** Architecture and backlog defined (FND-001). Rails application foundation
-(FND-002), tests, CI and background jobs (FND-003) in place; no execution features yet.
+(FND-002), tests, CI and background jobs (FND-003) in place; restricted worker
+container (FND-007) in review; no execution features yet.
 
 ## Objectives
 

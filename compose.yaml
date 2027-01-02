@@ -4,6 +4,25 @@
 # project after its directory, so differently named checkouts run independently.
 # Set COMPOSE_PROJECT_NAME in .env if two checkouts share a directory name.
 
+# Shared by the worker and its test endpoint. Neither has volumes, ports or dependencies.
+x-worker-hardening: &worker-hardening
+  build:
+    context: ./worker
+    dockerfile: Dockerfile.worker
+  user: "10001:10001"
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: "no"
+  stop_grace_period: 10s
+  networks: [execution]
+  logging:
+    driver: json-file
+    options:
+      max-size: "1m"
+      max-file: "2"
+
 services:
   app:
     build:
@@ -54,6 +73,46 @@ services:
       retries: 10
       start_period: 30s
     # Not published to the host; the app service reaches it at db:5432.
+
+  # Disposable worker for trusted fixtures only. See docs/worker.md. The profile keeps it
+  # out of `docker compose up`. Start one run from the host with
+  # `docker compose run --rm --no-deps -T worker`.
+  worker:
+    <<: *worker-hardening
+    profiles: [worker]
+    cpus: 2.0
+    mem_limit: 2g
+    memswap_limit: 2g
+    pids_limit: 256
+    shm_size: 64m
+    tmpfs:
+      - /workspace:rw,nosuid,nodev,noexec,size=256m,nr_inodes=65536,uid=10001,gid=10001,mode=0700
+      - /home/worker:rw,nosuid,nodev,noexec,size=256m,nr_inodes=65536,uid=10001,gid=10001,mode=0700
+      - /tmp:rw,nosuid,nodev,noexec,size=256m,nr_inodes=65536,mode=1777
+    environment:
+      WORKER_ENDPOINT: http://worker-stub:8080
+
+  # Controlled test endpoint for verifying the worker. It is not the Rails worker API.
+  worker-stub:
+    <<: *worker-hardening
+    profiles: [worker-test]
+    entrypoint: ["ruby", "/opt/foundry/stub.rb"]
+    command: []
+    cpus: 0.25
+    mem_limit: 128m
+    memswap_limit: 128m
+    pids_limit: 32
+    environment:
+      STUB_NONCE: ${STUB_NONCE:-}
+
+# `app` and `db` stay on the default network. `isolated` gives the bridge no host address.
+networks:
+  execution:
+    driver: bridge
+    internal: true
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
 
 volumes:
   bundle:

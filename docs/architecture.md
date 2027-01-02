@@ -144,7 +144,11 @@ Out of scope in Phase 0: multi-tenant auth, PR automation, deployment.
 - On abrupt worker death, executions move to `lost` after lease expiry (Solid Queue’s
   own job interruption semantics apply only to in-process jobs).
 
-### Worker container (`worker` service, future)
+### Worker container (`worker` service)
+
+FND-007 provides the restricted container described in [worker.md](worker.md). It runs
+fixed demonstration tasks against a controlled test endpoint, and `app` is not attached
+to its network. The behaviour below is still planned.
 
 - **Provisioning:** trusted host runs `docker compose run --rm --no-deps worker` with
   claim token env vars (manual in Phase 0).
@@ -316,7 +320,7 @@ Untrusted artifacts (FND-012). Never `git apply` in `app` during Phase 0.
 | Fake runner before OpenCode | **Decided** ([0002](decisions/0002-execution-harness.md)) |
 | Lifecycle and idempotency | **Decided** (this doc) |
 | Worker API transport | **Decided** shape; **FND-008** implements |
-| Compose/network implementation | **Open** — FND-007 |
+| Compose/network implementation | **Implemented** in FND-007 — [worker.md](worker.md) |
 | Egress to OpenAI from internal worker | **Open** — FND-009 |
 | Provider credential storage | **Open** — FND-009 / gateway later |
 | Automated worker manager | **Deferred** post Phase 0 |
@@ -331,7 +335,7 @@ Open questions (implementation):
 
 - Exact OpenCode NDJSON field mapping (FND-011).
 - Approved provider credential mechanism on worker vs egress proxy (FND-009 B).
-- Docker Desktop egress probe outcomes (FND-007 mandatory table).
+- How FND-008 connects the worker to Rails without exposing the rest of `app`.
 
 Deferred to tickets (not implemented in FND-001): REV-007 → FND-013; REV-008 →
 FND-012; REV-009 → FND-008, FND-011.

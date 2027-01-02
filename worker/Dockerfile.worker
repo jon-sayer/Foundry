@@ -1,0 +1,27 @@
+# Foundry worker image. The build context is this directory only, so nothing else in the
+# repository can reach the image. The digest is the multi-architecture index, so ARM64 and
+# AMD64 hosts both build natively. Git and OpenCode arrive with FND-009.
+FROM ruby:3.4.13-slim-trixie@sha256:99bc83f8c9df265e93b92afda71c3a01af9e826b51208383c48619c1e57ef109
+
+# UID 10001 is distinct from the dev container's user. The home directory and workspace are
+# empty mount points: Compose mounts bounded tmpfs over them.
+RUN groupadd --gid 10001 worker \
+    && useradd --uid 10001 --gid 10001 --no-create-home --home-dir /home/worker \
+        --shell /usr/sbin/nologin worker \
+    && install -d -m 0755 /opt/foundry \
+    && install -d -m 0700 -o 10001 -g 10001 /home/worker /workspace \
+    && chmod 0755 /usr/local/bundle \
+    && find / -xdev -type f -perm /6000 -exec chmod a-s {} +
+
+COPY --chmod=0444 common.rb entrypoint.rb probe.rb stub.rb /opt/foundry/
+
+ENV HOME=/home/worker \
+    GEM_HOME=/home/worker/.gem \
+    BUNDLE_USER_HOME=/home/worker/.bundle \
+    BUNDLE_APP_CONFIG=/home/worker/.bundle
+
+USER 10001:10001
+WORKDIR /workspace
+
+ENTRYPOINT ["ruby", "/opt/foundry/entrypoint.rb"]
+CMD ["self-check"]
