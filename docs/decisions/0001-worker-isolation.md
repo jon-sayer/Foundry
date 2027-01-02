@@ -4,6 +4,7 @@
 **Date:** 2027-01-01
 **History:** repository bootstrap 2026-12-31 (`e042a36`)
 **Deciders:** Foundry engineering (FND-001)
+**Amended:** 2027-01-02, FND-007 implementation review (see below)
 
 ## Context
 
@@ -41,6 +42,17 @@ application database passwords or developer authentication volumes.
 
 Phase 0 uses **trusted disposable fixture repositories** copied into worker tmpfs.
 Host repository bind mounts and production credentials are forbidden on the worker.
+
+### FND-007 amendments
+
+- `app` stays off the `execution` network in FND-007. The worker reaches only a
+  controlled test endpoint. FND-008 decides how Rails is connected and owns the worker
+  API restrictions.
+- Workspace storage limits are mandatory.
+- Routine verification reads effective limits from Docker and the kernel. Load and
+  exhaustion tests are opt-in. The positive control for PostgreSQL runs from a stand-in
+  for `app` in a disposable project.
+- Trusted fixtures remain the only approved scope. See [worker.md](../worker.md).
 
 ## Alternatives considered
 
@@ -86,10 +98,10 @@ controls (Compose file) from **verified** runtime behaviour (inspection and prob
 | Host network access | **Mandatory** | Document probe results to representative host endpoints; failures are not assumed from DNS alone |
 | Controlled test endpoint connectivity | **Mandatory** (FND-007) | Worker reaches a **controlled test HTTP endpoint** on the `execution` network (stub server or health target—not the final Rails worker API) |
 | Outbound network restrictions | **Mandatory** | Egress probe matrix recorded; platform failure = failure; unverified mandatory = **not pass** |
-| CPU limits | **Mandatory** | Cgroup/cpu quota observable under load |
-| Memory limits | **Mandatory** | OOM or limit observable; `docker stats` matches config |
-| Process limits | **Mandatory** | `pids_limit` enforced under fork bomb test (bounded) |
-| Workspace size limits | **Informational** | tmpfs size documented; enforce in FND-012 if needed |
+| CPU limits | **Mandatory** | Docker and cgroup CPU quota match; load test opt-in |
+| Memory limits | **Mandatory** | Docker and cgroup memory limit match; OOM test opt-in |
+| Process limits | **Mandatory** | Docker and cgroup PID limit match; bounded exhaustion test opt-in |
+| Workspace size limits | **Mandatory** | Kernel-reported tmpfs sizes match the limits |
 | Container destruction | **Mandatory** | After exit, container absent with `--rm`; abnormal exit tested |
 | Temporary data disposal | **Mandatory** | No named volumes with workspace data post-run |
 

@@ -148,6 +148,7 @@ flowchart LR
 
 ## FND-007 — Restricted worker container
 
+- **Status:** in_review
 - **Objective:** Worker container isolation; **no** Rails worker API required for acceptance.
 - **Dependencies:** FND-001
 - **Implementation scope:** Dockerfile.worker; effective mounts and privileges; resource limits; network separation; database isolation; host restrictions; connectivity to a **controlled test endpoint** on `execution` network; tmpfs and `--rm` disposal.

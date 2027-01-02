@@ -58,7 +58,7 @@ removes the job and stops the worker. It refuses to run outside development.
 | Request | Worker API claim/heartbeat/events/result | `app` container |
 | Job | Solid Queue jobs (fake runner, sweepers) | `app` container; Active Job test adapter |
 | Contract | Fake runner scenarios (decision 0002) | `app` container |
-| Worker isolation | Network/FS/env checks | **Host** Mac terminal (FND-007 script) |
+| Worker isolation | Network/FS/env checks | **Host** Mac terminal (`script/verify-worker`) |
 | OpenCode headless | NDJSON, cancellation | Worker image; **opt-in** only (FND-009) |
 | End-to-end | Task → worker → OpenCode → patch | Manual runbook FND-014; optional tagged spec |
 
@@ -79,8 +79,9 @@ validation or FND-013 process cancellation tests.
 
 ## Worker and container tests
 
-**FND-007** isolation verification runs from the **host** (container, network, DB
-isolation, controlled test endpoint—**not** the Rails worker API). **FND-008** request
+`script/verify-worker` verifies worker isolation from the **host** against a controlled
+test endpoint. See [worker.md](worker.md#verification). `spec/worker/` covers its rules
+and the worker entrypoint without Docker, so `bin/ci` does not prove isolation. **FND-008** request
 specs verify worker API connectivity, authentication, and inaccessible unintended
 surfaces. Mandatory rows in
 [0001-worker-isolation.md](decisions/0001-worker-isolation.md) must pass per ticket;

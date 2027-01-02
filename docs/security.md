@@ -51,13 +51,17 @@ fully hostile code.
 
 ## Autonomous workers (agreed Phase 0)
 
+[worker.md](worker.md) describes the implemented container, its verification and its
+limits. In FND-007 `app` is not attached to the `execution` network, and the worker
+reaches only a controlled test endpoint. FND-008 owns the worker API restrictions.
+
 Decision [0001-worker-isolation.md](decisions/0001-worker-isolation.md): separate
 `worker` service, one execution per `docker compose run --rm`, no Docker socket in Rails
 or worker, no host repo bind mount, no `db` network route, no developer `gh` / OpenCode
 volumes or SSH agent on the worker.
 
 **Compose `internal` networks** reduce default outbound NAT but do **not** replace an
-egress firewall. Probe results must be recorded in FND-007; do not assume complete
+egress firewall. `script/verify-worker` records probe results; do not assume complete
 egress blocking on Docker Desktop.
 
 Rails **cannot** terminate worker containers; supervisors and host operators handle hung

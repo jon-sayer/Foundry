@@ -10,6 +10,8 @@ and `compose.yaml`.
 | --- | --- | --- |
 | `app` | Built from `.devcontainer/Dockerfile` | Development shell and tools, as user `dev` (UID 1000) |
 | `db` | `postgres:17.12-trixie` | PostgreSQL, reachable from `app` at `db:5432` |
+| `worker` | Built from `worker/Dockerfile.worker` | Disposable worker, started by hand from the host. See [worker.md](worker.md) |
+| `worker-stub` | Same as `worker` | Test endpoint for the worker, started by hand |
 
 `app` runs `sleep infinity`, so it stays up whether or not Rails is running. The repository
 is mounted at `/workspaces/foundry`. No ports are published to the Mac.
@@ -138,6 +140,7 @@ docker compose exec app bash     # shell
 docker compose logs -f db        # follow logs
 docker compose stop              # stop
 docker compose up -d --build     # rebuild and restart
+script/verify-worker             # verify worker isolation
 ```
 
 Close the Cursor container window before running `docker compose up` from the Mac. It
@@ -234,7 +237,7 @@ jobs really run, use `bin/rails queue:smoke_test`.
 Solid Queue workers are **not** the autonomous coding workers in
 [architecture.md](architecture.md). Solid Queue runs trusted Foundry code inside `app`,
 with database access. Coding workers will run agent code in separate restricted containers
-without it, and do not exist yet.
+without it. That container exists (see [worker.md](worker.md)) but runs no agent yet.
 
 Solid Cache and Solid Cable are used only in production. Development caches in memory.
 
@@ -291,7 +294,8 @@ is not mounted. Use Git from the Mac for those, or use a separate clone.
 ## Upgrading versions
 
 - **Ruby or PostgreSQL patch release:** change the tag in the Dockerfile or
-  `compose.yaml`, then rebuild. For Ruby, change `.ruby-version` to match.
+  `compose.yaml`, then rebuild. For Ruby, change `.ruby-version` to match, and update
+  the tag and digest in `worker/Dockerfile.worker`.
 - **Ruby 3.5 or later:** also remove the `foundry_bundle` volume, because compiled gems
   are tied to the Ruby minor version.
 - **PostgreSQL 18 or later:** export the data first. A new major version cannot read

@@ -13,7 +13,8 @@ first application it will manage is Forge.
 
 **Phase 0 (technical feasibility)** — architecture and backlog are documented in
 `docs/phases/phase-0.md` and `docs/decisions/`. The development environment and a Rails
-application foundation exist; no product features do. Do not implement features unless a
+application foundation exist, with a restricted worker container that runs only
+demonstration tasks; no product features do. Do not implement features unless a
 task asks for it, and do not describe planned functionality as if it exists.
 
 ## Technology stack
@@ -43,6 +44,7 @@ Run on the host:
 docker compose up -d
 docker compose exec app bash
 docker compose ps
+script/verify-worker        # verify worker isolation; see docs/worker.md
 ```
 
 See `docs/testing.md` for what each check covers.

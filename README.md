@@ -30,6 +30,7 @@ implemented.
 | Testing and linting | RSpec, RuboCop | Installed |
 | Security checks | Brakeman, Bundler Audit | Installed |
 | CI | GitHub Actions | Runs on pull requests and `main` |
+| Restricted worker | Docker Compose | Isolation only; demonstration tasks (FND-007) |
 
 Gems are managed by the Gemfile.
 
@@ -158,4 +159,5 @@ this project's database, gems, shell history and sign-ins.
 - [Roadmap](docs/roadmap.md)
 - [Security](docs/security.md)
 - [Testing](docs/testing.md)
+- [Restricted worker](docs/worker.md)
 - [Agent instructions](AGENTS.md)
